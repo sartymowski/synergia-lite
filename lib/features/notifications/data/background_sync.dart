@@ -36,6 +36,9 @@ class WorkmanagerSyncScheduler implements SyncScheduler {
 
   @override
   Future<void> cancel() => _wm.cancelByUniqueName(uniqueName);
+
+  @override
+  Future<bool> isScheduled() => _wm.isScheduledByUniqueName(uniqueName);
 }
 
 /// Punkt wejścia WorkManagera — osobny kontekst wykonania: brak WebView,

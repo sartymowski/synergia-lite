@@ -170,6 +170,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   'w ustawieniach systemu wstrzymuje sprawdzanie do ponownego uruchomienia aplikacji.',
                 ),
               ),
+              if (BuildConfig.current.diagnostics)
+                _NotificationDiagnostics(status: s),
               if (BuildConfig.current.developerTools) ...[
                 const Divider(),
                 ListTile(
@@ -194,6 +196,53 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+/// Diagnostyka powiadomień — tylko wersja testowa (`BuildConfig.diagnostics`).
+/// Pokazuje wyłącznie stan i rodzaj błędu; nigdy sesji, ciasteczek ani treści.
+class _NotificationDiagnostics extends StatelessWidget {
+  const _NotificationDiagnostics({required this.status});
+
+  final NotificationStatus status;
+
+  static String _yesNo(bool? v) => switch (v) {
+    true => 'tak',
+    false => 'nie',
+    null => 'nieznane',
+  };
+
+  static String _time(DateTime? t) => t == null ? 'brak' : formatDateTime(t);
+
+  @override
+  Widget build(BuildContext context) {
+    final state = status.state;
+    final rows = <(String, String)>[
+      ('Monitorowanie włączone', _yesNo(status.enabled)),
+      ('Zadanie WorkManager zarejestrowane', _yesNo(status.taskScheduled)),
+      ('Ostatnia udana synchronizacja', _time(state?.lastSuccessAt)),
+      ('Ostatnia próba', _time(state?.lastAttemptAt)),
+      ('Rodzaj ostatniego błędu', state?.lastError ?? 'brak'),
+      (
+        'Nowe wiadomości w ostatniej synchronizacji',
+        state?.lastNewCount?.toString() ?? 'brak danych',
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Text(
+            'Diagnostyka powiadomień (wersja testowa)',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        for (final (label, value) in rows)
+          ListTile(dense: true, title: Text(label), subtitle: Text(value)),
+      ],
     );
   }
 }

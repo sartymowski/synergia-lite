@@ -63,4 +63,7 @@ class FakeScheduler implements SyncScheduler {
     cancelled++;
     _active = false;
   }
+
+  @override
+  Future<bool> isScheduled() async => _active;
 }

@@ -14,6 +14,7 @@ class MessageSyncState {
     this.retryNotBefore,
     this.leaseUntil,
     this.pausedReason,
+    this.lastNewCount,
   });
 
   /// Pierwsza synchronizacja konta: zapamiętaj stan skrzynki bez powiadomień.
@@ -29,6 +30,7 @@ class MessageSyncState {
     watermark: watermark,
     lastSuccessAt: now,
     lastAttemptAt: now,
+    lastNewCount: 0,
   );
 
   /// Identyfikator konta wiadomości (`me.accountId`) — stan innego konta nie
@@ -58,6 +60,9 @@ class MessageSyncState {
   /// Monitorowanie wstrzymane (np. wygasła sesja) do czasu działania użytkownika.
   final String? pausedReason;
 
+  /// Ile nowych wiadomości wykryła ostatnia udana synchronizacja (diagnostyka).
+  final int? lastNewCount;
+
   static const maxKnown = 300;
 
   MessageSyncState copyWith({
@@ -74,6 +79,7 @@ class MessageSyncState {
     bool clearLease = false,
     String? pausedReason,
     bool clearPaused = false,
+    int? lastNewCount,
   }) => MessageSyncState(
     owner: owner,
     knownIds: knownIds == null ? this.knownIds : _cap(knownIds),
@@ -86,6 +92,7 @@ class MessageSyncState {
     retryNotBefore: clearRetry ? null : (retryNotBefore ?? this.retryNotBefore),
     leaseUntil: clearLease ? null : (leaseUntil ?? this.leaseUntil),
     pausedReason: clearPaused ? null : (pausedReason ?? this.pausedReason),
+    lastNewCount: lastNewCount ?? this.lastNewCount,
   );
 
   Map<String, Object?> toJson() => {
@@ -101,6 +108,7 @@ class MessageSyncState {
     'retryNotBefore': _iso(retryNotBefore),
     'leaseUntil': _iso(leaseUntil),
     'pausedReason': pausedReason,
+    'lastNewCount': lastNewCount,
   };
 
   static MessageSyncState? fromJson(Object? json) {
@@ -126,6 +134,9 @@ class MessageSyncState {
       leaseUntil: _date(json['leaseUntil']),
       pausedReason: json['pausedReason'] is String
           ? json['pausedReason'] as String
+          : null,
+      lastNewCount: json['lastNewCount'] is int
+          ? json['lastNewCount'] as int
           : null,
     );
   }

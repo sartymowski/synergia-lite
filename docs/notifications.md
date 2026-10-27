@@ -180,3 +180,51 @@ i `adb install -r build\app\outputs\flutter-apk\app-debug.apk`.
         aplikacji; brak kolejnych powiadomień.
 
 Zgłoś tylko wynik i ewentualne komunikaty z ekranu Ustawień — bez treści wiadomości.
+
+## 6. Aktywacja do kontrolowanych testów własnych (2026-10-27)
+
+Decyzja właściciela: okresowe sprawdzanie włączone **tylko w buildzie testowym na własnym
+telefonie**. Domyślne buildy (w tym wydanie dla testerów i Google Play) nadal nie mają flagi,
+więc zadanie jest w nich nieaktywne i samoczynnie wyrejestrowane. Nie ma automatycznego
+włączania u innych użytkowników: zadanie powstaje dopiero po świadomym włączeniu przełącznika.
+
+- Build: `.\tool\flutter_android.ps1 build apk --debug --dart-define=SYNERGIA_BACKGROUND_SYNC=true`
+  → `build\app\outputs\flutter-apk\app-debug.apk`.
+- Instalacja jako aktualizacja (zachowuje dane i sesję; ten sam klucz debug co obecna
+  instalacja): `adb install -r build\app\outputs\flutter-apk\app-debug.apk`.
+- Zadanie jest rejestrowane tylko, gdy jednocześnie: flaga w buildzie, zalogowanie, włączony
+  przełącznik, przyznane uprawnienie (`reconcileBackgroundSync`). Okres 30 min, bez usług
+  pierwszoplanowych, dokładnych alarmów i pętli.
+- Ustawienia → „Diagnostyka powiadomień (wersja testowa)” (tylko debug lub
+  `SYNERGIA_DIAGNOSTICS`): monitorowanie włączone, rzeczywista rejestracja w WorkManagerze
+  (`isScheduledByUniqueName`), ostatnia udana synchronizacja, ostatnia próba, rodzaj
+  ostatniego błędu, liczba nowych wiadomości w ostatniej synchronizacji. Brak sesji,
+  ciasteczek i treści. Uwaga: jeśli *pierwsza* synchronizacja się nie powiedzie, nie ma jeszcze
+  stanu, więc „ostatnia próba” i „błąd” pokazują „brak”.
+
+### Ręczny test z prawdziwą wiadomością (Samsung Galaxy)
+
+Bez wysyłania wiadomości przez aplikację. Poproś nauczyciela/drugie konto o wiadomość albo
+poczekaj na naturalną. **Nie otwieraj** Odebranych w aplikacji przed powiadomieniem.
+
+1. Zainstaluj APK, zaloguj się, Ustawienia → włącz powiadomienia, zezwól. Diagnostyka:
+   włączone = tak, zadanie = tak, nowe = 0. Brak powiadomień o starych wiadomościach.
+2. **Aplikacja otwarta:** nowa wiadomość → do ~30–45 min powiadomienie (nie czekaj: patrz
+   punkt „wymuszenie” niżej).
+3. **Zminimalizowana**, potem 4. **usunięta z listy ostatnich** (nie „Wymuś zatrzymanie”).
+5. **Restart telefonu:** po starcie nie otwieraj aplikacji; po kilkudziesięciu minutach
+   powiadomienie o nowej wiadomości. Potem otwórz Ustawienia → zadanie = tak.
+6. Kliknij powiadomienie → otwiera się ta wiadomość (także przy zamkniętej aplikacji).
+7. Poczekaj kolejny cykl → brak drugiego powiadomienia; „nowe” = 0.
+8. Wygaśnięcie sesji: po jej wygaśnięciu jedno powiadomienie „wstrzymane”, zadanie anulowane;
+   po zalogowaniu wznawia się.
+9. Wyłącz przełącznik → zadanie = nie; kolejne wiadomości nie dają powiadomień.
+10. Wyloguj → `adb shell dumpsys jobscheduler | findstr synergia` nie pokazuje zadania.
+
+Wymuszenie jednego cyklu (nie w pętli):
+`adb shell dumpsys jobscheduler | findstr synergia` → numer zadania →
+`adb shell cmd jobscheduler run -f pl.synergialite.synergia_lite <numer>`.
+
+Ustawień oszczędzania baterii Samsunga („Nieużywane aplikacje”, „Uśpione aplikacje”,
+optymalizacja baterii) nie zmieniamy bez decyzji właściciela; jeśli powiadomienia nie
+przychodzą, najpierw sprawdź, czy aplikacja nie trafiła na listę uśpionych.

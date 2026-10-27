@@ -119,16 +119,16 @@ void main() {
         );
         expect(toggle.onChanged, isNull);
         expect(toggle.value, isFalse);
+        expect(
+          find.textContaining('mogą przychodzić z opóźnieniem'),
+          findsOneWidget,
+        );
         await tester.scrollUntilVisible(
           find.text('Sprawdź teraz (debug)'),
           200,
           scrollable: find.byType(Scrollable).first,
         );
         expect(find.text('Sprawdź teraz (debug)'), findsOneWidget);
-        expect(
-          find.textContaining('mogą przychodzić z opóźnieniem'),
-          findsOneWidget,
-        );
         h.container.dispose();
       },
     );
@@ -177,6 +177,67 @@ void main() {
         h.container.dispose();
       },
     );
+
+    testWidgets('diagnostyka pokazuje rzeczywistą rejestrację zadania', (
+      tester,
+    ) async {
+      final h = _Harness(policy: true)..notifier.allowed = false;
+      await h.pump(tester, const SettingsScreen());
+      final scrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(
+        find.text('Zadanie WorkManager zarejestrowane'),
+        200,
+        scrollable: scrollable,
+      );
+      expect(
+        find.text('Diagnostyka powiadomień (wersja testowa)'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(
+            ListTile,
+            'Zadanie WorkManager zarejestrowane',
+          ),
+          matching: find.text('nie'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.scrollUntilVisible(
+        find.byType(SwitchListTile),
+        -200,
+        scrollable: scrollable,
+      );
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Zadanie WorkManager zarejestrowane'),
+        200,
+        scrollable: scrollable,
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(
+            ListTile,
+            'Zadanie WorkManager zarejestrowane',
+          ),
+          matching: find.text('tak'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(
+            ListTile,
+            'Nowe wiadomości w ostatniej synchronizacji',
+          ),
+          matching: find.text('0'),
+        ),
+        findsOneWidget,
+      );
+      h.container.dispose();
+    });
 
     testWidgets('odmowa uprawnienia: nic nie jest włączane', (tester) async {
       final h = _Harness(policy: true)

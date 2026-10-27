@@ -132,6 +132,21 @@ void main() {
     },
   );
 
+  test(
+    'stan zapisuje liczbę nowych wiadomości z ostatniej synchronizacji',
+    () async {
+      await env.run();
+      expect((await env.state.read('KONTO-1'))!.lastNewCount, 0);
+      env.inbox
+        ..add('102', t)
+        ..add('103', t.add(const Duration(minutes: 1)));
+      await env.run();
+      expect((await env.state.read('KONTO-1'))!.lastNewCount, 2);
+      await env.run();
+      expect((await env.state.read('KONTO-1'))!.lastNewCount, 0);
+    },
+  );
+
   test('kilka nowych → jedno powiadomienie zbiorcze', () async {
     await env.run();
     env.inbox

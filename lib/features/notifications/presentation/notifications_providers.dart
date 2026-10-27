@@ -148,12 +148,16 @@ class NotificationStatus {
     required this.enabled,
     required this.permissionGranted,
     this.state,
+    this.taskScheduled,
   });
 
   final bool policyAllowed;
   final bool enabled;
   final bool permissionGranted;
   final MessageSyncState? state;
+
+  /// Rzeczywista rejestracja w WorkManagerze (`null` = nie udało się sprawdzić).
+  final bool? taskScheduled;
 }
 
 final notificationStatusProvider =
@@ -164,6 +168,12 @@ final notificationStatusProvider =
       } catch (_) {
         granted = false;
       }
+      bool? scheduled;
+      try {
+        scheduled = await ref.watch(syncSchedulerProvider).isScheduled();
+      } catch (_) {
+        scheduled = null;
+      }
       return NotificationStatus(
         policyAllowed: ref.watch(backgroundSyncAllowedProvider),
         enabled:
@@ -171,6 +181,7 @@ final notificationStatusProvider =
                 .enabled,
         permissionGranted: granted,
         state: await ref.watch(syncStateRepositoryProvider).readAny(),
+        taskScheduled: scheduled,
       );
     });
 

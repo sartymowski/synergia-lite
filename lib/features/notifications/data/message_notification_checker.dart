@@ -270,6 +270,7 @@ class MessageNotificationChecker {
           clearRetry: true,
           clearLease: true,
           clearPaused: true,
+          lastNewCount: detection.newMessages.length,
         ),
       );
       if (detection.newMessages.isEmpty) return const SyncNoNew();

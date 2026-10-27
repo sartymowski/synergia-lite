@@ -19,4 +19,7 @@ abstract interface class MessageNotifier {
 abstract interface class SyncScheduler {
   Future<void> schedule();
   Future<void> cancel();
+
+  /// Czy zadanie jest faktycznie zarejestrowane w systemie (diagnostyka).
+  Future<bool> isScheduled();
 }
