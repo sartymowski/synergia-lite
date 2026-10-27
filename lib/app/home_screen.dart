@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/auth/data/webview_session.dart';
+import '../features/demo/demo_mode.dart';
 import '../features/diagnostics/data/integration_probe.dart';
 import '../features/diagnostics/presentation/diagnostics_screen.dart';
 import '../features/excuses/presentation/excuses_view.dart';
@@ -13,7 +14,6 @@ import '../features/messages/presentation/messages_tab.dart';
 import '../features/notifications/presentation/notifications_providers.dart';
 import '../features/notifications/presentation/settings_screen.dart';
 import '../features/timetable/presentation/timetable_view.dart';
-import 'build_config.dart';
 import 'providers.dart';
 
 /// Powłoka aplikacji: Oceny, Plan lekcji, Wiadomości; obsługa kliknięć powiadomień.
@@ -97,6 +97,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _logout() async {
+    // W DEMO nie ma sesji Librusa — wyjście usuwa cały zakres DEMO.
+    if (ref.read(demoExitProvider) case final exitDemo?) {
+      exitDemo();
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -125,19 +130,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final student = ref.watch(accountProvider).value?.studentFirstName;
     final unread = ref.watch(unreadCountProvider).value ?? 0;
+    final demo = ref.watch(demoModeProvider);
     ref.listen(notificationIntentProvider, (_, next) {
       if (next != null) _consumeNotificationIntent();
     });
+    final subtitle = [
+      if (demo) 'DEMO — dane fikcyjne',
+      if (student != null) 'Uczeń: $student',
+    ].join(' · ');
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Synergia Lite'),
-        bottom: student == null
+        title: Text(demo ? 'Synergia Lite DEMO' : 'Synergia Lite'),
+        bottom: subtitle.isEmpty
             ? null
             : PreferredSize(
                 preferredSize: const Size.fromHeight(20),
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Text('Uczeń: $student'),
+                  child: Text(subtitle),
                 ),
               ),
         actions: [
@@ -146,14 +156,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             icon: const Icon(Icons.settings_outlined),
             onPressed: _openSettings,
           ),
-          if (BuildConfig.current.diagnostics)
+          if (ref.watch(buildConfigProvider).diagnostics)
             IconButton(
               tooltip: 'Diagnostyka integracji',
               icon: const Icon(Icons.health_and_safety_outlined),
               onPressed: _openDiagnostics,
             ),
           IconButton(
-            tooltip: 'Wyloguj',
+            tooltip: demo ? 'Zakończ tryb DEMO' : 'Wyloguj',
             icon: const Icon(Icons.logout),
             onPressed: _logout,
           ),

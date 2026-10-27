@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:workmanager/workmanager.dart';
 
-import 'app/app.dart';
+import 'app/app_root.dart';
 import 'features/notifications/data/background_sync.dart';
 import 'features/notifications/data/local_notification_service.dart';
 import 'features/notifications/domain/notification_intent.dart';
@@ -27,15 +26,11 @@ Future<void> main() async {
   }
 
   runApp(
-    // Bez automatycznych ponowień: odświeżanie tylko na żądanie użytkownika,
-    // żeby nie generować zbędnego ruchu do Synergii.
-    ProviderScope(
-      retry: (_, _) => null,
+    AppRoot(
       overrides: [
         localNotificationServiceProvider.overrideWithValue(notifications),
         initialNotificationIntentProvider.overrideWithValue(launchIntent),
       ],
-      child: const SynergiaLiteApp(),
     ),
   );
 }

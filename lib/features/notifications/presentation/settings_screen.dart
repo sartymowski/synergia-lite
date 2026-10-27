@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/build_config.dart';
+import '../../../app/providers.dart';
 import '../../../shared/format.dart';
+import '../../legal/privacy_policy_screen.dart';
 import '../data/message_notification_checker.dart';
 import '../domain/background_policy.dart';
 import 'notifications_providers.dart';
@@ -170,9 +172,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   'w ustawieniach systemu wstrzymuje sprawdzanie do ponownego uruchomienia aplikacji.',
                 ),
               ),
-              if (BuildConfig.current.diagnostics)
+              if (ref.watch(buildConfigProvider).diagnostics)
                 _NotificationDiagnostics(status: s),
-              if (BuildConfig.current.developerTools) ...[
+              if (ref.watch(buildConfigProvider).developerTools) ...[
                 const Divider(),
                 ListTile(
                   leading: const Icon(Icons.bug_report_outlined),
@@ -191,7 +193,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
               const Divider(),
-              const AboutSection(config: BuildConfig.current),
+              AboutSection(config: ref.watch(buildConfigProvider)),
             ],
           );
         },
@@ -285,6 +287,15 @@ class AboutSection extends StatelessWidget {
                 ? 'Wyłączone (logowanie przez stronę Librusa nadal jest '
                       'mechanizmem testowym).'
                 : 'Włączone: ${experimental.join(', ')}.',
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.privacy_tip_outlined),
+          title: const Text('Polityka prywatności'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const PrivacyPolicyScreen(),
+            ),
           ),
         ),
         ListTile(

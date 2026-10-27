@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../demo/demo_mode.dart';
 import '../domain/message.dart';
 import '../domain/message_draft.dart';
 import 'compose_controller.dart';
@@ -64,6 +65,12 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   }
 
   Future<void> _send() async {
+    if (ref.read(demoModeProvider)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(demoWritesDisabledMessage)));
+      return;
+    }
     final d = _c.draft;
     if (validateDraft(d).isNotEmpty) {
       await _c.send(); // pokazuje błędy formularza, niczego nie wysyła

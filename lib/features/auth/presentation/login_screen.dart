@@ -13,6 +13,8 @@ import '../../../core/network/session_cookies.dart';
 import '../../../core/network/synergia_api_client.dart';
 import '../../../core/network/web_cookie.dart';
 import '../../../core/security/session_store.dart';
+import '../../demo/demo_mode.dart';
+import '../../legal/privacy_policy_screen.dart';
 import '../../diagnostics/data/integration_probe.dart';
 import '../../diagnostics/presentation/diagnostics_screen.dart';
 import '../data/webview_session.dart';
@@ -376,6 +378,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   : 'Na stronie portalu wybierz „Zaloguj” → LIBRUS Synergia. '
                         'Logujesz się na stronie Librusa; aplikacja nie odczytuje '
                         'ani nie zapisuje hasła. Tryb eksperymentalny.',
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (ref.watch(demoEnterProvider) case final enterDemo?)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.play_circle_outline),
+                    label: const Text('Tryb DEMO (fikcyjne dane)'),
+                    onPressed: _verifying ? null : enterDemo,
+                  ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PrivacyPolicyScreen(),
+                    ),
+                  ),
+                  child: const Text('Polityka prywatności'),
+                ),
+              ],
             ),
           ),
           if (_message != null)

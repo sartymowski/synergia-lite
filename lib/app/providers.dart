@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/errors/synergia_exception.dart';
+import 'build_config.dart';
 import '../core/network/session_cookies.dart';
 import '../core/network/synergia_api_client.dart';
 import '../core/security/session_store.dart';
@@ -153,3 +154,7 @@ final messagesApiClientProvider = Provider<MessagesApiClient>((ref) {
 final messagesRepositoryProvider = Provider<MessagesRepository>(
   (ref) => MessagesRepository(ref.watch(messagesApiClientProvider)),
 );
+
+/// Konfiguracja buildu dla interfejsu. Nadpisywana tylko przez generator
+/// zrzutów ekranu (tool/store_assets), żeby pokazywały wersję release.
+final buildConfigProvider = Provider<BuildConfig>((ref) => BuildConfig.current);

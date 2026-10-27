@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/synergia_exception.dart';
 import '../../../shared/format.dart';
 import '../../../shared/widgets/async_states.dart';
+import '../../demo/demo_mode.dart';
 import '../domain/excuse.dart';
 import 'excuse_detail_screen.dart';
 import 'excuse_form_screen.dart';
@@ -55,6 +56,18 @@ class _ExcusesViewState extends ConsumerState<ExcusesView> {
 
   /// Oficjalny moduł → po powrocie porównanie historii (weryfikacja przyjęcia).
   Future<void> _openOfficial() async {
+    // Oficjalny moduł to prawdziwa strona Librusa — w DEMO niedostępny.
+    if (ref.read(demoModeProvider)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tryb DEMO: oficjalny formularz Librusa jest niedostępny. '
+            'Formularz w aplikacji można wypełnić, ale nie zostanie wysłany.',
+          ),
+        ),
+      );
+      return;
+    }
     List<ExcuseRequest>? before;
     try {
       before = await ref.read(excusesProvider.future);
