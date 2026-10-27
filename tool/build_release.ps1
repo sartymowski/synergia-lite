@@ -1,4 +1,4 @@
-﻿# Buduje podpisany APK wydania Synergia Lite (docs/release.md).
+﻿# Buduje podpisany APK (dystrybucja ręczna) albo AAB (Google Play) wydania Synergia Lite.
 #
 # Kolejno: narzędzia → konfiguracja podpisu i hasło → czysty stan Git →
 # format, analiza, testy → APK release (bez flag eksperymentalnych) →
@@ -10,12 +10,16 @@
 # Gradle zatrzymywany. Skrypt nie zapisuje haseł nigdzie.
 #
 # Przykłady:
-#   .\tool\build_release.ps1
+#   .\tool\build_release.ps1                       # APK → dist\
+#   .\tool\build_release.ps1 -Format appbundle     # AAB → dist\google-play\
 #   .\tool\build_release.ps1 -SigningProperties D:\inny\release-signing.properties
 
 param(
+    # apk — ręczna dystrybucja (dist\); appbundle — Google Play (dist\google-play\).
+    [ValidateSet('apk', 'appbundle')]
+    [string]$Format = 'apk',
     [string]$SigningProperties = $(if ($env:SYNERGIA_SIGNING_PROPERTIES) { $env:SYNERGIA_SIGNING_PROPERTIES } else { Join-Path $env:USERPROFILE '.synergia-lite\release-signing.properties' }),
-    [string]$OutDir = (Join-Path $PSScriptRoot '..\dist'),
+    [string]$OutDir = $(if ($Format -eq 'appbundle') { Join-Path $PSScriptRoot '..\dist\google-play' } else { Join-Path $PSScriptRoot '..\dist' }),
     # Tylko do sprawdzenia samego procesu — takiego APK nie wolno rozsyłać.
     [switch]$AllowDirty
 )
@@ -38,6 +42,7 @@ function Invoke-Checked([string]$what, [scriptblock]$command) {
 Step 'Narzędzia'
 $jdk = if ($env:SYNERGIA_JDK) { $env:SYNERGIA_JDK } else { 'C:\Program Files\Android\Android Studio\jbr' }
 $keytool = Join-Path $jdk 'bin\keytool.exe'
+$jarsigner = Join-Path $jdk 'bin\jarsigner.exe'
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 $buildTools = Get-ChildItem (Join-Path $sdk 'build-tools') -Directory -ErrorAction SilentlyContinue |
     Sort-Object { [version]($_.Name -replace '[^0-9.]', '') } -Descending | Select-Object -First 1
@@ -47,6 +52,7 @@ foreach ($tool in @(
         @{ Name = 'flutter'; Ok = [bool](Get-Command flutter -ErrorAction SilentlyContinue) },
         @{ Name = 'git'; Ok = [bool](Get-Command git -ErrorAction SilentlyContinue) },
         @{ Name = "keytool ($keytool)"; Ok = (Test-Path $keytool) },
+        @{ Name = "jarsigner ($jarsigner)"; Ok = (Test-Path $jarsigner) },
         @{ Name = "apksigner ($apksigner)"; Ok = ($apksigner -and (Test-Path $apksigner)) },
         @{ Name = "aapt2 ($aapt2)"; Ok = ($aapt2 -and (Test-Path $aapt2)) })) {
     if (-not $tool.Ok) { Fail "brak narzędzia: $($tool.Name)" }
@@ -129,12 +135,59 @@ try {
     # Jedyna flaga: wersja do ekranu „O aplikacji”. Funkcje eksperymentalne
     # (SYNERGIA_BACKGROUND_SYNC, SYNERGIA_NATIVE_EXCUSE_SUBMIT,
     # SYNERGIA_DIAGNOSTICS) pozostają wyłączone — fail-closed.
-    Invoke-Checked 'flutter build apk --release' {
-        & (Join-Path $PSScriptRoot 'flutter_android.ps1') build apk --release "--dart-define=SYNERGIA_VERSION=$version"
+    Invoke-Checked "flutter build $Format --release" {
+        & (Join-Path $PSScriptRoot 'flutter_android.ps1') build $Format --release "--dart-define=SYNERGIA_VERSION=$version"
     }
-    $apk = Join-Path $repo 'build\app\outputs\flutter-apk\app-release.apk'
-    if (-not (Test-Path $apk)) { Fail "brak pliku $apk" }
+    $ext = if ($Format -eq 'appbundle') { 'aab' } else { 'apk' }
+    $artifact = if ($Format -eq 'appbundle') {
+        Join-Path $repo 'build\app\outputs\bundle\release\app-release.aab'
+    } else {
+        Join-Path $repo 'build\app\outputs\flutter-apk\app-release.apk'
+    }
+    if (-not (Test-Path $artifact)) { Fail "brak pliku $artifact" }
 
+    if ($Format -eq 'appbundle') {
+        # --- 7a. Kontrola AAB (podpis JAR klucza przesyłania) ----------------
+        Step 'Kontrola AAB'
+        $ErrorActionPreference = 'Continue'
+        $verify = & $jarsigner -verify -strict $artifact 2>&1
+        $verifyExit = $LASTEXITCODE
+        $printed = & $keytool -printcert -jarfile $artifact 2>&1
+        $ErrorActionPreference = 'Stop'
+        if ($verifyExit -ne 0 -or -not ($verify | Select-String 'jar verified')) {
+            Fail "jarsigner: podpis AAB niepoprawny`n$($verify -join "`n")"
+        }
+        if ($printed | Select-String 'CN=Android Debug') { Fail 'AAB podpisany kluczem debug.' }
+        $signers = @($printed | Select-String '^Signer #\d+').Count
+        if ($signers -ne 1) { Fail "AAB musi mieć dokładnie jednego sygnatariusza (jest $signers)." }
+        $apkFingerprint = (($printed | Select-String 'SHA256:\s*([0-9A-F:]+)').Matches[0].Groups[1].Value -replace ':', '').ToLower()
+        if ($apkFingerprint -ne $keyFingerprint) { Fail "AAB podpisany innym certyfikatem ($apkFingerprint)." }
+
+        # Manifest w AAB jest w formacie protobuf — sprawdzamy scalony manifest
+        # release z tej samej kompilacji (Gradle).
+        $merged = Get-ChildItem (Join-Path $repo 'build\app\intermediates') -Recurse -Filter AndroidManifest.xml |
+            Where-Object { $_.FullName -match '\\merged_manifests?\\release\\' } |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if (-not $merged -or $merged.LastWriteTime -lt (Get-Item $artifact).LastWriteTime.AddMinutes(-30)) {
+            Fail 'nie znaleziono aktualnego scalonego manifestu release.'
+        }
+        [xml]$xml = Get-Content -Raw -Encoding utf8 $merged.FullName
+        $ns = @{ a = 'http://schemas.android.com/apk/res/android' }
+        $m = $xml.manifest
+        $applicationId = $m.package
+        $mVersionCode = $m.GetAttribute('versionCode', $ns.a)
+        $mVersionName = $m.GetAttribute('versionName', $ns.a)
+        if ([int]$mVersionCode -ne $versionCode -or $mVersionName -ne $versionName) {
+            Fail "wersja w manifeście ($mVersionName/$mVersionCode) różni się od pubspec.yaml."
+        }
+        if ($m.application.GetAttribute('debuggable', $ns.a) -eq 'true') { Fail 'manifest ma debuggable=true.' }
+        $permissions = @($m.'uses-permission' | ForEach-Object { $_.GetAttribute('name', $ns.a) } | Sort-Object -Unique)
+        $minSdk = $m.'uses-sdk'.GetAttribute('minSdkVersion', $ns.a)
+        $targetSdk = $m.'uses-sdk'.GetAttribute('targetSdkVersion', $ns.a)
+        Write-Host "Pakiet $applicationId, podpis JAR OK, certyfikat = klucz przesyłania (upload key)."
+        Write-Host "Uprawnienia: $($permissions -join ', ')"
+    } else {
+    $apk = $artifact
     # --- 7. Kontrola APK ----------------------------------------------------
     Step 'Kontrola APK'
     # apksigner.bat wymaga JAVA_HOME (tylko dla tego procesu).
@@ -167,38 +220,51 @@ try {
     $targetSdk = ($badging | Select-String "^targetSdkVersion:'(\d+)'").Matches[0].Groups[1].Value
     Write-Host "Pakiet $applicationId, podpis v2 OK, certyfikat zgodny z kluczem wydań."
     Write-Host "Uprawnienia: $($permissions -join ', ')"
+    }
 
     # --- 8. dist\ -----------------------------------------------------------
     Step 'Artefakty'
     $baseName = "synergia-lite-$versionName-$versionCode"
-    $target = Join-Path $OutDir "$baseName.apk"
+    $target = Join-Path $OutDir "$baseName.$ext"
     if (Test-Path $target) { Fail "$target już istnieje — nie nadpisuję wydanego pliku." }
-    Copy-Item $apk $target
+    Copy-Item $artifact $target
     $sha256 = (Get-FileHash -Algorithm SHA256 $target).Hash.ToLower()
-    "$sha256  $baseName.apk" | Set-Content -Encoding ascii (Join-Path $OutDir "$baseName.apk.sha256")
+    "$sha256  $baseName.$ext" | Set-Content -Encoding ascii (Join-Path $OutDir "$baseName.$ext.sha256")
     $manifest = [ordered]@{
         app                    = 'Synergia Lite'
         releaseName            = "Synergia Lite $versionName"
+        format                 = $Format
         versionName            = $versionName
         versionCode            = $versionCode
         applicationId          = $applicationId
-        file                   = "$baseName.apk"
+        file                   = "$baseName.$ext"
         sizeBytes              = (Get-Item $target).Length
         sha256                 = $sha256
+        # appbundle: certyfikat KLUCZA PRZESYŁANIA. Instalacje z Google Play są
+        # podpisane kluczem podpisywania aplikacji Google (Play App Signing) —
+        # jego odcisk widać w Play Console → Integralność aplikacji.
         signingCertSha256      = $apkFingerprint
+        signingCertRole        = $(if ($Format -eq 'appbundle') { 'upload key' } else { 'app signing key (dystrybucja ręczna)' })
         builtAtUtc             = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         gitCommit              = $commit
         gitDirty               = [bool]$dirty
         minSdk                 = [int]$minSdk
         targetSdk              = [int]$targetSdk
         permissions            = $permissions
+        # Wariant konfiguracji funkcji: build przekazuje wyłącznie SYNERGIA_VERSION.
+        featureFlags           = [ordered]@{
+            SYNERGIA_BACKGROUND_SYNC      = $false
+            SYNERGIA_NATIVE_EXCUSE_SUBMIT = $false
+            SYNERGIA_DIAGNOSTICS          = $false
+            demoMode                      = 'dostępny z ekranu logowania (dane fikcyjne, bez sieci)'
+        }
         experimentalFeatures   = @()
         status                 = 'kandydat — wymaga przejścia docs/beta/release-checklist.md'
     }
     [IO.File]::WriteAllText((Join-Path $OutDir "$baseName.release.json"), ($manifest | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 
     Write-Host ''
-    Write-Host "APK:     $target" -ForegroundColor Green
+    Write-Host "Plik:    $target" -ForegroundColor Green
     Write-Host "SHA-256: $sha256" -ForegroundColor Green
     Write-Host "Dalej: docs/beta/release-checklist.md (testy ręczne przed rozesłaniem)."
 } finally {
