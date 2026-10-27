@@ -160,3 +160,28 @@ Odinstalowanie i instalacja starszej wersji to ostateczność dla pojedynczej os
 Na telefonie testowym: zainstaluj wydanie N, zaloguj się, utwórz roboczą wiadomość;
 zainstaluj N+1 (`adb install -r` albo z pliku) — oczekiwane: brak pytania o
 odinstalowanie, sesja i robocza wiadomość zostają. Wynik wpisz do release-checklist.
+
+## 8. Google Play (test zamknięty) — AAB i role kluczy
+
+Pełna instrukcja: [google-play/closed-testing-guide.md](google-play/closed-testing-guide.md).
+
+```powershell
+.\tool\build_release.ps1 -Format appbundle   # → dist\google-play\synergia-lite-<wersja>-<code>.aab
+```
+
+Te same kontrole co dla APK; podpis AAB sprawdza `jarsigner` (jeden sygnatariusz, certyfikat = klucz
+z `release-signing.properties`, nie debug), a wersję, `debuggable` i uprawnienia — scalony manifest
+release. Manifest wydania (`.release.json`) zawiera `signingCertRole` i wariant flag funkcji.
+
+| Klucz | Gdzie | Rola w Google Play |
+|---|---|---|
+| `synergia-lite-release` (`%USERPROFILE%\.synergia-lite\synergia-lite-release.p12`) | u właściciela, kopie wg §3 | **klucz przesyłania (upload key)** — podpisuje AAB wysyłane do Play |
+| klucz podpisywania aplikacji | generuje i przechowuje Google (Play App Signing, opcja „klucz wygenerowany przez Google”) | podpisuje APK instalowane z Play; odcisk SHA-256: Play Console → Integralność aplikacji — **[zapisać tutaj po utworzeniu aplikacji]** |
+
+Konsekwencje: APK z `build_release.ps1` (bez `-Format`) i instalacje z Play mają **różne podpisy** —
+nie aktualizują się nawzajem. Ręczne APK wydań nie były rozsyłane, więc przejście na Play nie
+wymaga od testerów utraty danych (poza odinstalowaniem buildów deweloperskich podpisanych kluczem debug).
+Utratę klucza przesyłania można naprawić przez reset w Play Console (zgłoszenie do Google).
+
+`versionCode` w Play musi rosnąć niezależnie od wydań APK; `dist\google-play\` ma własną historię
+(skrypt porównuje z manifestami w tym katalogu).

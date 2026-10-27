@@ -131,7 +131,7 @@ try {
     Invoke-Checked 'flutter test' { flutter test }
 
     # --- 6. Build -----------------------------------------------------------
-    Step 'Build APK release'
+    Step "Build $Format release"
     # Jedyna flaga: wersja do ekranu „O aplikacji”. Funkcje eksperymentalne
     # (SYNERGIA_BACKGROUND_SYNC, SYNERGIA_NATIVE_EXCUSE_SUBMIT,
     # SYNERGIA_DIAGNOSTICS) pozostają wyłączone — fail-closed.
@@ -150,11 +150,14 @@ try {
         # --- 7a. Kontrola AAB (podpis JAR klucza przesyłania) ----------------
         Step 'Kontrola AAB'
         $ErrorActionPreference = 'Continue'
-        $verify = & $jarsigner -verify -strict $artifact 2>&1
+        # Bez -strict: klucz przesyłania jest zawsze samopodpisany (to normalne
+        # dla Google Play), a -strict traktuje to jako błąd.
+        $verify = & $jarsigner -verify $artifact 2>&1
         $verifyExit = $LASTEXITCODE
         $printed = & $keytool -printcert -jarfile $artifact 2>&1
         $ErrorActionPreference = 'Stop'
-        if ($verifyExit -ne 0 -or -not ($verify | Select-String 'jar verified')) {
+        if ($verifyExit -ne 0 -or -not ($verify | Select-String '^jar verified') -or
+            ($verify | Select-String 'unsigned entries|jar is unsigned')) {
             Fail "jarsigner: podpis AAB niepoprawny`n$($verify -join "`n")"
         }
         if ($printed | Select-String 'CN=Android Debug') { Fail 'AAB podpisany kluczem debug.' }
