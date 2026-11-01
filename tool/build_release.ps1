@@ -171,9 +171,9 @@ try {
         $merged = Get-ChildItem (Join-Path $repo 'build\app\intermediates') -Recurse -Filter AndroidManifest.xml |
             Where-Object { $_.FullName -match '\\merged_manifests?\\release\\' } |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if (-not $merged -or $merged.LastWriteTime -lt (Get-Item $artifact).LastWriteTime.AddMinutes(-30)) {
-            Fail 'nie znaleziono aktualnego scalonego manifestu release.'
-        }
+        # Gradle nie przepisuje manifestu, gdy wejścia się nie zmieniły — więc
+        # bez kontroli daty; zgodność z pubspec.yaml sprawdzamy niżej.
+        if (-not $merged) { Fail 'nie znaleziono scalonego manifestu release.' }
         [xml]$xml = Get-Content -Raw -Encoding utf8 $merged.FullName
         $ns = @{ a = 'http://schemas.android.com/apk/res/android' }
         $m = $xml.manifest
